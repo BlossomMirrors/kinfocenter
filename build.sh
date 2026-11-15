@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -eou pipefail
 
-FEDORA_VERSION="${1:-44}"
+FEDORA_VERSION="${1:-45}"
 PINNED_VERSION="6.8.2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
