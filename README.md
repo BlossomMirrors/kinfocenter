@@ -30,5 +30,6 @@ Drop `.patch` files into `patches/`. Files are applied in filename order, so pre
 
 | # | Patch | Purpose |
 |---|-------|---------|
-| 0001 | About Distro: Serial Numbers section, PRETTY_NAME | Adds a Serial Numbers section (Machine ID from `/etc/machine-id`, Device ID derived from the primary MAC address) next to the existing system serial number, and switches the distro name/version display to `PRETTY_NAME` from os-release |
+| 0001 | About Distro: Serial Numbers section, PRETTY_NAME | Adds a Serial Numbers section (Machine ID from `/etc/machine-id`, Device ID, see 0006) next to the existing system serial number, and switches the distro name/version display to `PRETTY_NAME` from os-release |
 | 0002 | About Distro: allow changing the hostname | Adds a Device Name row with a Rename action that sets the static hostname via systemd-hostnamed over D-Bus (its own polkit prompt handles authorization) |
+| 0006 | About Distro: TPM Device ID | Replaces the MAC address based Device ID with the TPM Device ID (`TPM1-…`) from liblicense 2 / blossomos-licensed, loaded at runtime with `dlopen` (the package Recommends `liblicense >= 2.0`). Without a TPM 2.0 or the license service the entry reads "Unavailable"; there is no fallback to any other identifier |

@@ -1,0 +1,141 @@
+From: BlossomOS <dev@blossomos.org>
+Date: Mon, 30 Nov 2026 15:30:00 +0100
+Subject: [PATCH] about-distro: show the TPM Device ID from liblicense
+
+The Device ID is now the TPM Device ID ("TPM1-..."), derived from the
+TPM endorsement key by liblicense 2 and blossomos-licensed, loaded at
+runtime with dlopen. The MAC address based ID of patch 0001 is gone: it
+was trivially reproducible and is no longer a license identifier. When
+there is no TPM 2.0 or the license service is unavailable the entry says
+so; there is no fallback to any other identifier.
+---
+diff --git a/kcms/about-distro/src/main.cpp b/kcms/about-distro/src/main.cpp
+index fbb0e65..c6d0828 100644
+--- a/kcms/about-distro/src/main.cpp
++++ b/kcms/about-distro/src/main.cpp
+@@ -21,12 +21,12 @@
+ #include <QJsonObject>
+ #include <QLocale>
+ #include <QLoggingCategory>
+-#include <QCryptographicHash>
+-#include <QNetworkInterface>
+ #include <QProcess>
+ #include <QRegularExpression>
+ #include <QWindow>
+ 
++#include <dlfcn.h>
++
+ #include <qqml.h>
+ 
+ #include <KAuth/Action>
+@@ -64,52 +64,35 @@ static QString readMachineID()
+     return machineId;
+ }
+ 
+-// Helper: generate Device ID from primary MAC address
++// Helper: this machine's TPM Device ID ("TPM1-ABCD-..."), from liblicense 2
++// and the blossomos-licensed service. Loaded at runtime so the KCM still works
++// without it. Empty when there is no TPM 2.0 or the service is unavailable;
++// there is deliberately no fallback to any other identifier.
+ static QString getDeviceID()
+ {
+-    // Find primary MAC address
+-    QString macAddress;
+-    const auto ifaces = QNetworkInterface::allInterfaces();
+-    for (const auto &iface : ifaces) {
+-        // skip loopback and down interfaces
+-        if (!(iface.flags() & QNetworkInterface::IsUp) || (iface.flags() & QNetworkInterface::IsLoopBack)) {
+-            continue;
+-        }
+-        const QString hw = iface.hardwareAddress();
+-        if (!hw.isEmpty() && hw != QLatin1String("00:00:00:00:00:00")) {
+-            macAddress = hw;
+-            break;
+-        }
+-    }
+-
+-    if (macAddress.isEmpty()) {
++    void *lib = dlopen("liblicense.so.2", RTLD_NOW | RTLD_LOCAL);
++    if (!lib) {
+         return QString();
+     }
+-
+-    // Hash MAC with SHA256
+-    const QByteArray macBytes = macAddress.toUtf8();
+-    const QByteArray hash = QCryptographicHash::hash(macBytes, QCryptographicHash::Sha256);
+-
+-    // Base32 encode (RFC4648 without padding) and take first 12 chars
+-    static const char base32Table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+-    QString base32;
+-    int bits = 0;
+-    int buffer = 0;
+-    for (unsigned char byte : hash) {
+-        buffer = (buffer << 8) | byte;
+-        bits += 8;
+-        while (bits >= 5 && base32.size() < 12) {
+-            bits -= 5;
+-            int idx = (buffer >> bits) & 0x1F;
+-            base32 += QChar(base32Table[idx]);
++    using DeviceIdFn = char *(*)();
++    using DisplayFn = char *(*)(const char *);
++    using FreeFn = void (*)(char *);
++    const auto deviceId = reinterpret_cast<DeviceIdFn>(dlsym(lib, "liblicense_device_id"));
++    const auto display = reinterpret_cast<DisplayFn>(dlsym(lib, "liblicense_device_id_display"));
++    const auto release = reinterpret_cast<FreeFn>(dlsym(lib, "liblicense_string_free"));
++
++    QString result;
++    if (deviceId && display && release) {
++        if (char *id = deviceId()) {
++            if (char *shown = display(id)) {
++                result = QString::fromUtf8(shown);
++                release(shown);
++            }
++            release(id);
+         }
+     }
+-    if (base32.size() < 12 && bits > 0) {
+-        int idx = (buffer << (5 - bits)) & 0x1F;
+-        base32 += QChar(base32Table[idx]);
+-    }
+-
+-    return base32.left(12);
++    dlclose(lib);
++    return result;
+ }
+ 
+ // Helper: talk to systemd-hostnamed, which handles the polkit prompt itself
+@@ -438,12 +421,12 @@ public:
+         }
+ 
+         const QString deviceId = getDeviceID();
+-        if (!deviceId.isEmpty()) {
+-            auto entry = new Entry(ki18nc("@label", "Device ID:"), deviceId, Entry::Hidden::Yes);
+-            if (entry->isValid()) {
+-                m_serialNumbersEntries->append(entry);
+-                m_entries.push_back(entry);
+-            }
++        auto deviceIdEntry = new Entry(ki18nc("@label", "Device ID:"),
++                                       deviceId.isEmpty() ? i18nc("@info Device ID", "Unavailable (requires TPM 2.0)") : deviceId,
++                                       deviceId.isEmpty() ? Entry::Hidden::No : Entry::Hidden::Yes);
++        if (deviceIdEntry->isValid()) {
++            m_serialNumbersEntries->append(deviceIdEntry);
++            m_entries.push_back(deviceIdEntry);
+         }
+ 
+         Q_EMIT changed();
+diff --git a/po/de/kcm_about-distro.po b/po/de/kcm_about-distro.po
+index 55807b0..302d51a 100644
+--- a/po/de/kcm_about-distro.po
++++ b/po/de/kcm_about-distro.po
+@@ -119,6 +119,11 @@ msgctxt "@label"
+ msgid "Device ID:"
+ msgstr "Gerätenummer:"
+ 
++#, kde-format
++msgctxt "@info Device ID"
++msgid "Unavailable (requires TPM 2.0)"
++msgstr "Nicht verfügbar (benötigt TPM 2.0)"
++
+ #: ui/main.qml:37
+ #, kde-format
+ msgctxt "@title:window"

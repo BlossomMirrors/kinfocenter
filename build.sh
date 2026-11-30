@@ -136,6 +136,8 @@ main() {
 
     local spec="${BUILD_DIR}/rpmbuild/SPECS/kinfocenter.spec"
     apply_patches_to_spec "${spec}"
+    # Patch 0006 loads liblicense 2 at runtime for the TPM Device ID.
+    sed -i '0,/^Requires:/s//Recommends:    liblicense%{?_isa} >= 2.0\nRequires:/' "${spec}"
 
     echo "==> Installing build dependencies..."
     sudo dnf builddep -y --no-best "${spec}"
