@@ -137,7 +137,7 @@ main() {
     local spec="${BUILD_DIR}/rpmbuild/SPECS/kinfocenter.spec"
     apply_patches_to_spec "${spec}"
     # Newer than Fedora's build of the same version, so it always wins.
-    sed -i 's/^Release:\([[:space:]]*\)\([0-9][0-9]*\)%{?dist}/Release:\1\2.blossomos2%{?dist}/' "${spec}"
+    sed -i 's/^Release:\([[:space:]]*\)\([0-9][0-9]*\)%{?dist}/Release:\1\2%{?dist}.blossomos2/' "${spec}"
     # Patch 0006 loads liblicense 2 at runtime for the TPM Device ID.
     sed -i '0,/^Requires:/s//Recommends:    liblicense%{?_isa} >= 2.0\nRequires:/' "${spec}"
 
